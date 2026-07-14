@@ -28,41 +28,89 @@ Only aggregated tokens and cost ever leave a machine — no prompts, code, file 
 
 `period` is one of Today / Yesterday / This week / This month / All time. Most commands default to **All time**; `/leaderboard` defaults to **This week** (configurable via `LEADERBOARD_DEFAULT_PERIOD`).
 
-## Setup
+## Deploy your own version
 
-**Prerequisites:** Node 20+, [pnpm](https://pnpm.io), a [Cloudflare](https://dash.cloudflare.com) account + [wrangler](https://developers.cloudflare.com/workers/wrangler/), a Discord application/bot, and a ccclub group (`npx ccclub init` gives you a 6-char code).
+This bot is meant to be **self-hosted** — you run your own copy on your own Cloudflare account, pointed at your own ccclub group. The whole thing is one Cloudflare Worker; a first deploy takes ~15 minutes.
 
-1. **Install**
-   ```bash
-   pnpm install
-   ```
-2. **Create the KV namespace** for the link store and paste the returned id into `wrangler.jsonc` (`kv_namespaces[0].id`):
-   ```bash
-   pnpm wrangler kv namespace create LINKS
-   ```
-3. **Set Worker secrets** (production) — from your Discord app's *General Information* (Public Key, Application ID) and *Bot* (Token) pages:
-   ```bash
-   pnpm wrangler secret put DISCORD_PUBLIC_KEY
-   pnpm wrangler secret put DISCORD_APP_ID
-   pnpm wrangler secret put DISCORD_BOT_TOKEN
-   ```
-   For local `wrangler dev`, copy `.dev.vars.example` → `.dev.vars` instead. Non-secret config (`CCCLUB_GROUP_CODE`, `CCCLUB_API_URL`, `TZ_OFFSET_MIN`, `LEADERBOARD_DEFAULT_PERIOD`) lives in `wrangler.jsonc` `vars`.
-4. **Configure the registration script** — copy `.env.example` → `.env` and fill in `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`, and optionally `DISCORD_GUILD_ID` (a test server ID registers commands **instantly**; blank = global, ~1h to propagate). This is used only by `pnpm deploy-commands`.
-5. **Invite the bot** with the `bot` **and** `applications.commands` scopes, and enable the **Server Members Intent** in the Developer Portal (needed for `/report role`).
-6. **Register commands**
-   ```bash
-   pnpm deploy-commands
-   ```
-   Re-run whenever a command's name/options/description changes.
-7. **Deploy** and point Discord at it:
-   ```bash
-   pnpm deploy          # or: pnpm dev  (local, needs a public tunnel — see below)
-   ```
-   Copy the deployed Worker URL into your Discord app's **Interactions Endpoint URL** (*General Information*). Discord sends a signed `PING` on save — the URL is accepted only if the Worker verifies it and returns `PONG`.
+**Prerequisites**
+- **Node 20+** and [pnpm](https://pnpm.io).
+- A free [Cloudflare account](https://dash.cloudflare.com) (the Workers free tier is plenty).
+- A [Discord application](https://discord.com/developers/applications) you can administer.
+- A **ccclub group**: run `npx ccclub init` to create one — it prints a **6-char join code** (e.g. `A1B2C3`). This is the group whose leaderboard your bot will show. (Or use `global` to read the public global leaderboard.)
 
-   For local iteration, run `pnpm dev` and expose it publicly (e.g. `cloudflared tunnel --url http://localhost:8787`), then set that tunnel URL as the Interactions Endpoint URL.
+### 1. Fork & clone
 
-Each member whose usage you want tracked installs the ccclub CLI themselves (`npx ccclub join <id>` — see `/club`) — the bot only reads what ccclub has already collected.
+```bash
+git clone https://github.com/<you>/ccclub_dc.git
+cd ccclub_dc
+pnpm install
+pnpm wrangler login          # authenticate wrangler to your Cloudflare account
+```
+
+### 2. Create your Discord application
+
+In the [Developer Portal](https://discord.com/developers/applications) → **New Application**, then collect three values you'll need below:
+- **Application ID** and **Public Key** — *General Information* page.
+- **Bot Token** — *Bot* page → **Reset Token** (shown once; store it somewhere safe).
+
+On the *Bot* page, also enable the **Server Members Intent** (required for `/report role` to list a role's members).
+
+### 3. Point the bot at your group
+
+Open `wrangler.jsonc` and set **`CCCLUB_GROUP_CODE` to your own 6-char code** (from the prerequisites) — in **both** places it appears: the top-level `vars` (production) and the `env.dev.vars` (local dev). It ships pointed at the maintainer's group, so this step is required. The other `vars` (`CCCLUB_API_URL`, `TZ_OFFSET_MIN`, `LEADERBOARD_DEFAULT_PERIOD`) are fine at their defaults.
+
+### 4. Create the KV namespace
+
+The Discord ⇄ ccclub link store lives in Workers KV. Create it and paste the returned id into `wrangler.jsonc` (`kv_namespaces[0].id`):
+
+```bash
+pnpm wrangler kv namespace create LINKS
+```
+
+### 5. Set the Worker secrets (production)
+
+Paste each value from step 2 when prompted:
+
+```bash
+pnpm wrangler secret put DISCORD_PUBLIC_KEY   # General Information → Public Key
+pnpm wrangler secret put DISCORD_APP_ID       # General Information → Application ID
+pnpm wrangler secret put DISCORD_BOT_TOKEN    # Bot → Token
+```
+
+### 6. Configure the registration script
+
+Slash commands are registered by a small local script (`pnpm deploy-commands`), which reads a plain `.env` (not the Worker's secrets):
+
+```bash
+cp .env.example .env
+```
+
+Fill in `DISCORD_BOT_TOKEN` and `DISCORD_APP_ID` (same values as step 5). Optionally set `DISCORD_GUILD_ID` to a test-server ID — commands register there **instantly**; leave it blank to register globally (~1h to propagate).
+
+### 7. Register the commands & deploy
+
+```bash
+pnpm deploy-commands     # register the slash commands with Discord
+pnpm deploy              # deploy the Worker — prints your Worker URL
+```
+
+Copy the printed Worker URL (e.g. `https://ccclub-dc.<subdomain>.workers.dev`) into your Discord app's **Interactions Endpoint URL** (*General Information*). On save, Discord sends a signed `PING`; it's accepted only if your Worker verifies the signature (so the secrets from step 5 must be set) and returns `PONG`.
+
+### 8. Invite the bot & onboard members
+
+Build an invite URL (*OAuth2 → URL Generator*) with the **`bot`** and **`applications.commands`** scopes, open it, and add the bot to your server. Then each member whose usage you want on the board installs the ccclub CLI and joins your group:
+
+```bash
+npx ccclub join <your-code>
+```
+
+(The `/club` command shows your join code behind a spoiler for members to copy.) The bot only *reads* what ccclub has already collected — nothing to configure per member on the bot side.
+
+### Local development
+
+Run the Worker locally with `pnpm dev` (= `wrangler dev --env dev`). It reads secrets from `.env.dev` — copy `.env.dev.example` → `.env.dev`; it only needs `DISCORD_PUBLIC_KEY`, since `DISCORD_BOT_TOKEN`/`DISCORD_APP_ID` are merged in from your `.env`. Because Discord must reach the endpoint over HTTPS, expose the local server with a tunnel (e.g. `cloudflared tunnel --url http://localhost:8787`) and set that tunnel URL as the Interactions Endpoint URL while iterating.
+
+> Re-run `pnpm deploy-commands` whenever a command's name, options, or description changes, and `pnpm deploy` to ship Worker code or `wrangler.jsonc` changes.
 
 ## Scripts
 
