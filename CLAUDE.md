@@ -46,3 +46,17 @@ Package manager is **pnpm** (see AGENTS.md). Node 20+ for tooling; the Worker ru
 Tests cover the pure logic seams only — `format`, `links` (in-memory KV mock), `ccclub` (mocked `fetch`), `aggregate` (the `/report` math), and the `interactions` option adapter. The Hono/Discord glue (`worker.ts`) is intentionally untested; keep new *logic* in pure functions/adapters so it stays testable without mocking Discord.
 
 **Config split:** the Worker reads its runtime config + secrets from bindings (`wrangler.jsonc` vars + `wrangler secret`; locally from `.env.dev`, loaded by `pnpm dev` = `wrangler dev --env dev` — see `.env.dev.example`). The local `pnpm deploy-commands` script reads `.env` (copy `.env.example` → `.env`). Keys are unified on the Worker's names (`DISCORD_BOT_TOKEN`, `DISCORD_APP_ID`), so `.env` holds them once and `wrangler dev --env dev` merges `.env` under `.env.dev` — meaning `.env.dev` only adds the Worker-only `DISCORD_PUBLIC_KEY`. Re-register (`pnpm deploy-commands`) whenever a command's name/options/description change. Set the deployed Worker URL as the app's **Interactions Endpoint URL** in the Developer Portal.
+
+## Agent skills
+
+### Issue tracker
+
+Issues and PRDs are tracked as GitHub issues in `HeapUnderflowHQ/ccclub_dc` (via the `gh` CLI). See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default canonical labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `CONTEXT.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
