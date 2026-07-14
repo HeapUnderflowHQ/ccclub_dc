@@ -1,61 +1,57 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { describe, expect, it } from "vitest";
 import { LinkStore } from "../src/links";
 
-let dir: string;
-let path: string;
-
-beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "links-"));
-  path = join(dir, "links.json");
-});
-
-afterEach(() => {
-  rmSync(dir, { recursive: true, force: true });
-});
+// Minimal in-memory KVNamespace: enough of get/put/delete/list for LinkStore.
+function makeKV(): KVNamespace {
+  const store = new Map<string, string>();
+  return {
+    async get(key: string, type?: unknown) {
+      const value = store.get(key);
+      if (value === undefined) return null;
+      return type === "json" ? JSON.parse(value) : value;
+    },
+    async put(key: string, value: string) {
+      store.set(key, value);
+    },
+    async delete(key: string) {
+      store.delete(key);
+    },
+    async list(opts?: { prefix?: string }) {
+      const prefix = opts?.prefix ?? "";
+      const keys = [...store.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name }));
+      return { keys, list_complete: true, cacheStatus: null };
+    },
+  } as unknown as KVNamespace;
+}
 
 describe("LinkStore", () => {
-  it("stores and retrieves a link", () => {
-    const store = new LinkStore(path);
-    store.set("discord-1", { userId: "u1", displayName: "Alice" });
-    expect(store.get("discord-1")).toEqual({ userId: "u1", displayName: "Alice" });
-    expect(store.get("missing")).toBeUndefined();
+  it("stores and retrieves a link", async () => {
+    const store = new LinkStore(makeKV());
+    await store.set("discord-1", { userId: "u1", displayName: "Alice" });
+    expect(await store.get("discord-1")).toEqual({ userId: "u1", displayName: "Alice" });
+    expect(await store.get("missing")).toBeUndefined();
   });
 
-  it("persists across instances (reads what a prior instance wrote)", () => {
-    new LinkStore(path).set("discord-1", { userId: "u1", displayName: "Alice" });
-    const reloaded = new LinkStore(path);
-    expect(reloaded.get("discord-1")).toEqual({ userId: "u1", displayName: "Alice" });
+  it("persists across instances sharing a namespace", async () => {
+    const kv = makeKV();
+    await new LinkStore(kv).set("discord-1", { userId: "u1", displayName: "Alice" });
+    const reloaded = new LinkStore(kv);
+    expect(await reloaded.get("discord-1")).toEqual({ userId: "u1", displayName: "Alice" });
   });
 
-  it("reverse-looks-up a discord id by userId", () => {
-    const store = new LinkStore(path);
-    store.set("discord-1", { userId: "u1", displayName: "Alice" });
-    store.set("discord-2", { userId: "u2", displayName: "Bob" });
-    expect(store.discordIdFor("u2")).toBe("discord-2");
-    expect(store.discordIdFor("nope")).toBeUndefined();
+  it("reverse-looks-up a discord id by userId", async () => {
+    const store = new LinkStore(makeKV());
+    await store.set("discord-1", { userId: "u1", displayName: "Alice" });
+    await store.set("discord-2", { userId: "u2", displayName: "Bob" });
+    expect(await store.discordIdFor("u2")).toBe("discord-2");
+    expect(await store.discordIdFor("nope")).toBeUndefined();
   });
 
-  it("delete reports whether something was removed", () => {
-    const store = new LinkStore(path);
-    store.set("discord-1", { userId: "u1", displayName: "Alice" });
-    expect(store.delete("discord-1")).toBe(true);
-    expect(store.get("discord-1")).toBeUndefined();
-    expect(store.delete("discord-1")).toBe(false);
-  });
-
-  it("falls back to empty when the backing file is corrupt", () => {
-    writeFileSync(path, "{ not valid json");
-    const store = new LinkStore(path);
-    expect(store.get("anything")).toBeUndefined();
-  });
-
-  it("creates missing parent directories when saving", () => {
-    const nested = join(dir, "a", "b", "links.json");
-    const store = new LinkStore(nested);
-    expect(() => store.set("discord-1", { userId: "u1", displayName: "Alice" })).not.toThrow();
-    expect(new LinkStore(nested).get("discord-1")?.userId).toBe("u1");
+  it("delete reports whether something was removed", async () => {
+    const store = new LinkStore(makeKV());
+    await store.set("discord-1", { userId: "u1", displayName: "Alice" });
+    expect(await store.delete("discord-1")).toBe(true);
+    expect(await store.get("discord-1")).toBeUndefined();
+    expect(await store.delete("discord-1")).toBe(false);
   });
 });
