@@ -33,9 +33,9 @@ const PERIOD_LABELS: Record<RankingPeriod, string> = {
   "all-time": "All time",
 };
 
-// Reads the chosen time-window option, defaulting to all-time.
-function periodOf(interaction: ChatInputCommandInteraction): RankingPeriod {
-  return (interaction.options.getString("period") as RankingPeriod | null) ?? "all-time";
+// Reads the chosen time-window option, falling back to the given default (all-time unless overridden).
+function periodOf(interaction: ChatInputCommandInteraction, fallback: RankingPeriod = "all-time"): RankingPeriod {
+  return (interaction.options.getString("period") as RankingPeriod | null) ?? fallback;
 }
 
 // Attaches the shared "period" choice option to a slash command builder.
@@ -97,7 +97,7 @@ const leaderboard: Command = {
     new SlashCommandBuilder().setName("leaderboard").setDescription("Show the usage leaderboard for this server's ccclub group"),
   ),
   async execute(interaction, { ccclub, config }) {
-    const period = periodOf(interaction);
+    const period = periodOf(interaction, config.leaderboardPeriod);
     await interaction.deferReply();
     const data = await ccclub.getRankings(config.groupCode, period);
     const lines = data.rankings
