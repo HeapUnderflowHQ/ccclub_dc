@@ -1,3 +1,4 @@
+// Compresses a token count into a short human string (1.5K, 47.23B, 1.00T).
 export function formatTokens(n: number): string {
   if (n >= 1e12) return `${(n / 1e12).toFixed(2)}T`;
   if (n >= 1e9) return `${(n / 1e9).toFixed(2)}B`;
@@ -6,12 +7,14 @@ export function formatTokens(n: number): string {
   return String(n);
 }
 
+// Formats a number as USD with two decimals and thousands separators.
 export function formatUSD(n: number): string {
   return `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 const MEDALS = ["🥇", "🥈", "🥉"];
 
+// Returns a medal for the top three ranks, or a code-formatted rank number.
 export function medal(rank: number): string {
   return MEDALS[rank - 1] ?? `\`#${rank}\``;
 }

@@ -30,10 +30,12 @@ const PERIOD_LABELS: Record<RankingPeriod, string> = {
   "all-time": "All time",
 };
 
+// Reads the chosen time-window option, defaulting to all-time.
 function periodOf(interaction: ChatInputCommandInteraction): RankingPeriod {
   return (interaction.options.getString("period") as RankingPeriod | null) ?? "all-time";
 }
 
+// Attaches the shared "period" choice option to a slash command builder.
 function addPeriodOption(builder: SlashCommandBuilder): SlashCommandBuilder {
   builder.addStringOption((o) =>
     o
@@ -50,6 +52,7 @@ function addPeriodOption(builder: SlashCommandBuilder): SlashCommandBuilder {
   return builder;
 }
 
+// Builds the rich embed showing a single member's usage.
 function usageEmbed(entry: RankingEntry, period: RankingPeriod, memberCount: number): EmbedBuilder {
   const embed = new EmbedBuilder()
     .setTitle(entry.displayName)
@@ -85,6 +88,7 @@ function usageEmbed(entry: RankingEntry, period: RankingPeriod, memberCount: num
   return embed;
 }
 
+// /leaderboard — the group's top members by cost for the chosen period.
 const leaderboard: Command = {
   data: addPeriodOption(
     new SlashCommandBuilder().setName("leaderboard").setDescription("Show the usage leaderboard for this server's ccclub group"),
@@ -108,6 +112,7 @@ const leaderboard: Command = {
   },
 };
 
+// /link — bind the caller's Discord account to a ccclub display name.
 const link: Command = {
   data: new SlashCommandBuilder()
     .setName("link")
@@ -131,6 +136,7 @@ const link: Command = {
   },
 };
 
+// /unlink — remove the caller's Discord ⇄ ccclub link.
 const unlink: Command = {
   data: new SlashCommandBuilder()
     .setName("unlink")
@@ -144,6 +150,7 @@ const unlink: Command = {
   },
 };
 
+// /usage — show one member's usage (the caller, or a mentioned member).
 const usage: Command = {
   data: addPeriodOption(
     new SlashCommandBuilder().setName("usage").setDescription("Show one member's Claude Code usage"),
@@ -188,6 +195,7 @@ function totalsEmbed(title: string, entries: RankingEntry[], period: RankingPeri
   return embed;
 }
 
+// /report server|role — aggregate usage across the whole group or a role's linked members.
 const report: Command = {
   data: new SlashCommandBuilder()
     .setName("report")

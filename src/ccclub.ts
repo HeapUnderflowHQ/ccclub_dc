@@ -57,11 +57,13 @@ export interface RankResponse {
 export class CcclubError extends Error {}
 
 export class CcclubClient {
+  // baseUrl points at a ccclub deployment; tzOffsetMin shifts report day/week boundaries.
   constructor(
     private readonly baseUrl: string,
     private readonly tzOffsetMin = 0,
   ) {}
 
+  // Fetches a group's leaderboard, mapping HTTP and network failures to CcclubError.
   async getRankings(code: string, period: RankingPeriod = "all-time"): Promise<RankResponse> {
     const url = new URL(`/api/rank/${encodeURIComponent(code)}`, this.baseUrl);
     url.searchParams.set("period", period);

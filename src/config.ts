@@ -1,5 +1,6 @@
 import "dotenv/config";
 
+// Reads a required env var, throwing a clear error if it's missing.
 function required(name: string): string {
   const value = process.env[name];
   if (!value) throw new Error(`Missing required env var ${name} (see .env.example)`);

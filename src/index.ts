@@ -20,6 +20,7 @@ client.once(Events.ClientReady, (c) => {
   console.log(`Logged in as ${c.user.tag} · tracking group "${config.groupCode}" at ${config.apiUrl}`);
 });
 
+// Route each slash command to its handler, surfacing errors back to the user.
 client.on(Events.InteractionCreate, async (interaction) => {
   if (!interaction.isChatInputCommand()) return;
   const command = registry.get(interaction.commandName);

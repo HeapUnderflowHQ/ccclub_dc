@@ -12,6 +12,7 @@ export interface Link {
 export class LinkStore {
   private data: Record<string, Link> = {};
 
+  // Loads existing links from disk; starts empty if the file is missing or unreadable.
   constructor(private readonly path: string) {
     if (existsSync(path)) {
       try {
@@ -22,19 +23,23 @@ export class LinkStore {
     }
   }
 
+  // Returns the ccclub identity linked to a Discord user, if any.
   get(discordId: string): Link | undefined {
     return this.data[discordId];
   }
 
+  // Reverse lookup: finds which Discord user is linked to a ccclub userId.
   discordIdFor(userId: string): string | undefined {
     return Object.keys(this.data).find((id) => this.data[id]?.userId === userId);
   }
 
+  // Links a Discord user to a ccclub identity and persists the change.
   set(discordId: string, link: Link): void {
     this.data[discordId] = link;
     this.save();
   }
 
+  // Removes a user's link; returns whether one existed.
   delete(discordId: string): boolean {
     if (!(discordId in this.data)) return false;
     delete this.data[discordId];
@@ -42,6 +47,7 @@ export class LinkStore {
     return true;
   }
 
+  // Writes the link map to disk, creating parent directories as needed.
   private save(): void {
     mkdirSync(dirname(this.path), { recursive: true });
     writeFileSync(this.path, JSON.stringify(this.data, null, 2));
