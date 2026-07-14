@@ -7,7 +7,7 @@ function period(value: string | undefined, fallback: RankingPeriod): RankingPeri
 }
 
 // Command-facing runtime config, built per request from the Worker's bindings.
-// (Registration-only vars — DISCORD_TOKEN/CLIENT_ID/GUILD_ID — live in deploy-commands.)
+// (Registration-only vars — DISCORD_BOT_TOKEN/APP_ID/GUILD_ID — live in deploy-commands.)
 export interface Config {
   groupCode: string;
   apiUrl: string;
