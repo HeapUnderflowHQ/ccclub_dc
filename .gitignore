@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+data/
+*.log
+
+# Local / tooling (not part of the bot project)
+.claude/settings.local.json
+.claude/skills/
+.agents/
+skills-lock.json
+
+# CodeGraph local index
+.codegraph/
