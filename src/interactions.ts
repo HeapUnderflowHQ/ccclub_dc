@@ -1,9 +1,12 @@
 import {
   ApplicationCommandOptionType,
+  type APIActionRowComponent,
   type APIApplicationCommandInteraction,
   type APIApplicationCommandInteractionDataOption,
   type APIChatInputApplicationCommandInteractionData,
+  type APIComponentInMessageActionRow,
   type APIEmbed,
+  type APIMessageComponentInteraction,
 } from "discord-api-types/v10";
 
 // The final message a command produces. The Worker ACK-defers, then edits the
@@ -11,6 +14,7 @@ import {
 export interface ReplyPayload {
   content?: string;
   embeds?: APIEmbed[];
+  components?: APIActionRowComponent<APIComponentInMessageActionRow>[];
 }
 
 // Transport-agnostic view over a raw slash-command interaction. Mirrors the
@@ -58,5 +62,19 @@ export class CommandInput {
     if (o?.type !== ApplicationCommandOptionType.Role) return undefined;
     const resolved = this.data.resolved?.roles?.[o.value];
     return { id: o.value, name: resolved?.name ?? "role" };
+  }
+}
+
+// Transport-agnostic view over a raw button-click (MessageComponent)
+// interaction. Mirrors CommandInput's role, exposing only the `custom_id` and
+// invoking user the handlers need to route and act on a click.
+export class ComponentInput {
+  readonly customId: string;
+  readonly userId: string;
+
+  constructor(interaction: APIMessageComponentInteraction) {
+    this.customId = interaction.data.custom_id;
+    // In a guild the invoking user is on `member.user`; in a DM it's on `user`.
+    this.userId = interaction.member?.user.id ?? interaction.user!.id;
   }
 }

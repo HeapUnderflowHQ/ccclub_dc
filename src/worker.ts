@@ -12,8 +12,9 @@ import type { Env } from "./env";
 import { buildConfig } from "./config";
 import { CcclubClient, CcclubError } from "./ccclub";
 import { LinkStore } from "./links";
-import { CommandInput } from "./interactions";
-import { commands, type BotContext } from "./commands";
+import { PendingLinkStore } from "./pending-links";
+import { CommandInput, ComponentInput } from "./interactions";
+import { commands, handleLinkComponent, type BotContext } from "./commands";
 
 const registry = new Map(commands.map((c) => [c.data.name, c]));
 
@@ -52,6 +53,7 @@ app.post("/", async (c) => {
       config,
       ccclub: new CcclubClient(config.apiUrl, config.tzOffsetMin),
       links: new LinkStore(c.env.LINKS),
+      pending: new PendingLinkStore(c.env.LINKS),
     };
     const input = new CommandInput(interaction);
 
@@ -70,6 +72,29 @@ app.post("/", async (c) => {
       type: InteractionResponseType.DeferredChannelMessageWithSource,
       data: command.ephemeral ? { flags: MessageFlags.Ephemeral } : {},
     });
+  }
+
+  // Button clicks from the /link disambiguation flow. The pending record + link
+  // stores share the LINKS namespace (distinct key prefixes). Same defer-then-
+  // edit pattern as commands: ACK with a message update, resolve in waitUntil.
+  if (interaction.type === InteractionType.MessageComponent) {
+    const api = new API(new REST({ version: "10" }).setToken(c.env.DISCORD_BOT_TOKEN));
+    const input = new ComponentInput(interaction);
+    const ctx = {
+      links: new LinkStore(c.env.LINKS),
+      pending: new PendingLinkStore(c.env.LINKS),
+    };
+
+    c.executionCtx.waitUntil(
+      handleLinkComponent(input.customId, input.userId, ctx)
+        .catch((err) => {
+          console.error("Error handling link component:", err);
+          return { content: "Something went wrong resolving that link." };
+        })
+        .then((payload) => api.interactions.editReply(c.env.DISCORD_APP_ID, interaction.token, payload)),
+    );
+
+    return c.json({ type: InteractionResponseType.DeferredMessageUpdate });
   }
 
   return c.text("unhandled interaction type", 400);

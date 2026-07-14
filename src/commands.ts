@@ -1,10 +1,16 @@
-import { EmbedBuilder, SlashCommandBuilder } from "@discordjs/builders";
-import type { RESTPostAPIChatInputApplicationCommandsJSONBody } from "discord-api-types/v10";
+import { ActionRowBuilder, ButtonBuilder, EmbedBuilder, SlashCommandBuilder } from "@discordjs/builders";
+import {
+  ButtonStyle,
+  type APIActionRowComponent,
+  type APIComponentInMessageActionRow,
+  type RESTPostAPIChatInputApplicationCommandsJSONBody,
+} from "discord-api-types/v10";
 import { REST } from "@discordjs/rest";
 import { API } from "@discordjs/core/http-only";
 import type { Config } from "./config";
 import { CcclubClient, type RankingEntry, type RankingPeriod } from "./ccclub";
-import { LinkStore } from "./links";
+import { LinkStore, userIds, type LinkMember } from "./links";
+import { PendingLinkStore } from "./pending-links";
 import { CommandInput, type ReplyPayload } from "./interactions";
 import { formatTokens, formatUSD, medal, relativeTime } from "./format";
 import { aggregate } from "./aggregate";
@@ -13,6 +19,7 @@ export interface BotContext {
   config: Config;
   ccclub: CcclubClient;
   links: LinkStore;
+  pending: PendingLinkStore;
 }
 
 export interface Command {
@@ -115,7 +122,20 @@ const leaderboard: Command = {
   },
 };
 
-// /link — bind the caller's Discord account to a ccclub display name.
+// Builds the confirm/cancel button row shared by the disambiguation and
+// overwrite prompts. The pending token rides in each custom_id so the button
+// click (a separate interaction) can find the stashed candidates again.
+function confirmRow(token: string, confirmLabel: string): APIActionRowComponent<APIComponentInMessageActionRow>[] {
+  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder().setCustomId(`link_confirm:${token}`).setLabel(confirmLabel).setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId(`link_cancel:${token}`).setLabel("Cancel").setStyle(ButtonStyle.Secondary),
+  );
+  return [row.toJSON()];
+}
+
+// /link — bind the caller's Discord account to one or more ccclub identities.
+// ccclub display names aren't unique, so a name may match several members; when
+// it does (or would overwrite an existing link) we confirm before writing.
 const link: Command = {
   data: new SlashCommandBuilder()
     .setName("link")
@@ -124,19 +144,79 @@ const link: Command = {
       o.setName("name").setDescription("Your ccclub display name (as shown on the leaderboard)").setRequired(true),
     ) as SlashCommandBuilder,
   ephemeral: true,
-  async run(input, { ccclub, links, config }) {
+  async run(input, { ccclub, links, pending, config }) {
     const name = input.getString("name") ?? "";
     const data = await ccclub.getRankings(config.groupCode, "all-time");
-    const match = data.rankings.find((e) => e.displayName.toLowerCase() === name.toLowerCase());
-    if (!match) {
+    const matches = data.rankings.filter((e) => e.displayName.toLowerCase() === name.toLowerCase());
+    if (matches.length === 0) {
       return {
         content: `No member named **${name}** in this group. Run \`npx ccclub join <code>\`, sync, then try again.`,
       };
     }
-    await links.set(input.userId, { userId: match.userId, displayName: match.displayName });
-    return { content: `Linked <@${input.userId}> → **${match.displayName}**.` };
+    const members: LinkMember[] = matches.map((e) => ({ userId: e.userId, displayName: e.displayName }));
+
+    if (matches.length === 1) {
+      const existing = await links.get(input.userId);
+      // Already linked to this exact identity: no-op — don't rewrite (which would
+      // silently drop any *other* identities on a multi-identity link).
+      if (existing && userIds(existing).includes(members[0]!.userId)) {
+        return { content: `You're already linked to **${members[0]!.displayName}**.` };
+      }
+      // Linked to a different identity: confirm before replacing it.
+      if (existing) {
+        const token = await pending.create(input.userId, members);
+        const current = existing.members.map((m) => m.displayName).join(", ");
+        return {
+          content: `You're already linked to **${current}**. Replace with **${members[0]!.displayName}**?`,
+          components: confirmRow(token, "Confirm"),
+        };
+      }
+      await links.set(input.userId, { v: 2, members });
+      return { content: `Linked <@${input.userId}> → **${members[0]!.displayName}**.` };
+    }
+
+    // N ≥ 2 matches — list them and let the caller link all or cancel.
+    const token = await pending.create(input.userId, members);
+    const embed = new EmbedBuilder()
+      .setTitle(`Multiple members named "${name}"`)
+      .setColor(EMBED_COLOR)
+      .setDescription(matches.map((e) => `**${e.displayName}** — rank #${e.rank}, ${formatUSD(e.costUSD)}`).join("\n"))
+      .setFooter({ text: "Link all of them, or cancel." });
+    return { embeds: [embed.toJSON()], components: confirmRow(token, "Link all") };
   },
 };
+
+// Resolves a confirm/cancel button click for the /link flow. Pure over its
+// stores so the Worker can stay a thin adapter: it parses the custom_id, checks
+// the clicker owns the pending record, applies or discards the link, and returns
+// the message the Worker should edit in (with `components: []` to drop buttons).
+export async function handleLinkComponent(
+  customId: string,
+  callerId: string,
+  ctx: { links: LinkStore; pending: PendingLinkStore },
+): Promise<ReplyPayload> {
+  const sep = customId.indexOf(":");
+  const action = customId.slice(0, sep);
+  const token = customId.slice(sep + 1);
+
+  const record = await ctx.pending.get(token);
+  if (!record) {
+    return { content: "Link request expired, re-run `/link`.", components: [] };
+  }
+  // Buttons are ephemeral, but validate ownership defensively — never resolve
+  // someone else's pending link, and leave it intact for the real caller.
+  if (record.discordId !== callerId) {
+    return { content: "This confirmation isn't yours." };
+  }
+  if (action === "link_cancel") {
+    await ctx.pending.delete(token);
+    return { content: "Link cancelled.", components: [] };
+  }
+  await ctx.links.set(record.discordId, { v: 2, members: record.members });
+  await ctx.pending.delete(token);
+  const names = record.members.map((m) => m.displayName).join(", ");
+  return { content: `Linked <@${record.discordId}> → **${names}**.`, components: [] };
+}
 
 // /unlink — remove the caller's Discord ⇄ ccclub link.
 const unlink: Command = {
@@ -164,11 +244,29 @@ const usage: Command = {
     }
     const period = periodOf(input);
     const data = await ccclub.getRankings(config.groupCode, period);
-    const entry = data.rankings.find((e) => e.userId === linkRec.userId);
-    if (!entry) {
-      return { content: `No usage for **${linkRec.displayName}** in ${PERIOD_LABELS[period].toLowerCase()}.` };
+    const ids = new Set(userIds(linkRec));
+    const entries = data.rankings.filter((e) => ids.has(e.userId));
+    if (entries.length === 0) {
+      const names = linkRec.members.map((m) => m.displayName).join(", ");
+      return { content: `No usage for **${names}** in ${PERIOD_LABELS[period].toLowerCase()}.` };
     }
-    return { embeds: [usageEmbed(entry, period, data.group.memberCount).toJSON()] };
+    // A single identity keeps the rich per-member embed; several identities
+    // (an ambiguous name linked to all its members) collapse to one field each.
+    if (entries.length === 1) {
+      return { embeds: [usageEmbed(entries[0]!, period, data.group.memberCount).toJSON()] };
+    }
+    const embed = new EmbedBuilder()
+      .setTitle(`${entries.length} linked identities — ${PERIOD_LABELS[period]}`)
+      .setColor(EMBED_COLOR)
+      .setFooter({ text: "via ccclub" });
+    for (const e of entries) {
+      embed.addFields({
+        name: e.displayName,
+        value: `Rank #${e.rank} · ${formatUSD(e.costUSD)} · ${formatTokens(e.totalTokens)} tok`,
+        inline: false,
+      });
+    }
+    return { embeds: [embed.toJSON()] };
   },
 };
 
@@ -271,7 +369,7 @@ const report: Command = {
     const linkedUserIds = new Set<string>();
     for (const id of roleMemberIds) {
       const rec = await links.get(id);
-      if (rec) linkedUserIds.add(rec.userId);
+      if (rec) for (const uid of userIds(rec)) linkedUserIds.add(uid);
     }
     const data = await ccclub.getRankings(config.groupCode, period);
     const entries = data.rankings.filter((e) => linkedUserIds.has(e.userId));
