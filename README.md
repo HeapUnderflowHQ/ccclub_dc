@@ -38,14 +38,17 @@ This bot is meant to be **self-hosted** — you run your own copy on your own Cl
 - A [Discord application](https://discord.com/developers/applications) you can administer.
 - A **ccclub group**: run `npx ccclub init` to create one — it prints a **6-char join code** (e.g. `A1B2C3`). This is the group whose leaderboard your bot will show. (Or use `global` to read the public global leaderboard.)
 
-### 1. Fork & clone
+### 1. Fork, clone & create your config
 
 ```bash
 git clone https://github.com/<you>/ccclub_dc.git
 cd ccclub_dc
 pnpm install
-pnpm wrangler login          # authenticate wrangler to your Cloudflare account
+pnpm wrangler login                        # authenticate wrangler to your Cloudflare account
+cp wrangler.example.jsonc wrangler.jsonc   # your Worker config (gitignored — holds your KV id + group code)
 ```
+
+`wrangler.jsonc` is gitignored because it carries two values unique to *your* deployment (your KV namespace id and your ccclub group code); the committed `wrangler.example.jsonc` is the shared template. You'll fill in those two values in steps 3–4 — every other field is shared app config, leave it as-is. (Re-copy from the template if it changes upstream, the same way you'd treat `.env.example`.)
 
 ### 2. Create your Discord application
 
@@ -57,15 +60,17 @@ On the *Bot* page, also enable the **Server Members Intent** (required for `/rep
 
 ### 3. Point the bot at your group
 
-Open `wrangler.jsonc` and set **`CCCLUB_GROUP_CODE` to your own 6-char code** (from the prerequisites) — in **both** places it appears: the top-level `vars` (production) and the `env.dev.vars` (local dev). It ships pointed at the maintainer's group, so this step is required. The other `vars` (`CCCLUB_API_URL`, `TZ_OFFSET_MIN`, `LEADERBOARD_DEFAULT_PERIOD`) are fine at their defaults.
+In your `wrangler.jsonc`, set **`CCCLUB_GROUP_CODE` to your own 6-char code** (from the prerequisites) — in **both** places it appears: the top-level `vars` (production) and `env.dev.vars` (local dev). The template defaults to `"global"` (the public leaderboard); change it to your code to track your own group. The other `vars` (`CCCLUB_API_URL`, `TZ_OFFSET_MIN`, `LEADERBOARD_DEFAULT_PERIOD`) are fine at their defaults.
 
 ### 4. Create the KV namespace
 
-The Discord ⇄ ccclub link store lives in Workers KV. Create it and paste the returned id into `wrangler.jsonc` (`kv_namespaces[0].id`):
+The Discord ⇄ ccclub link store lives in Workers KV. Create your own namespace:
 
 ```bash
 pnpm wrangler kv namespace create LINKS
 ```
+
+Paste the returned id in place of `<your-kv-namespace-id>` in `wrangler.jsonc` — in **both** `kv_namespaces[0].id` spots (top-level and `env.dev`).
 
 ### 5. Set the Worker secrets (production)
 

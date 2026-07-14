@@ -4,6 +4,9 @@ dist/
 .env.*
 !.env.example
 !.env.dev.example
+# Real Worker config (KV id + group code are per-deployer); commit the template.
+wrangler.jsonc
+!wrangler.example.jsonc
 .wrangler/
 data/
 *.log

@@ -1,0 +1,54 @@
+// Worker config TEMPLATE. Copy to `wrangler.jsonc` (gitignored) and fill in the
+// two account-specific fields marked "FILL IN" below. Everything else is shared
+// app config — leave it as-is unless you know why you're changing it.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Worker name (per Cloudflare account; rename if you like).
+  "name": "ccclub-dc",
+  "main": "src/worker.ts",
+  "compatibility_date": "2024-11-06",
+  // discord.js REST/core pull a few Node built-ins; nodejs_compat provides them.
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  // @vladfrangu/async_event_emitter eagerly evals node-inspect-extracted, which
+  // crashes under workerd. Alias it to a node:events-based shim — @discordjs/rest
+  // only needs the EventEmitter base class. See src/shims/async_event_emitter.ts.
+  // Leave this in place: without it the Worker fails to start.
+  "alias": {
+    "@vladfrangu/async_event_emitter": "./src/shims/async_event_emitter.ts"
+  },
+  // FILL IN: discord_id -> ccclub identity link map. Create your own with:
+  //   pnpm wrangler kv namespace create LINKS
+  // then paste the returned id in place of <your-kv-namespace-id> (both here and
+  // in env.dev below).
+  "kv_namespaces": [
+    { "binding": "LINKS", "id": "<your-kv-namespace-id>" }
+  ],
+  // Non-secret config. Secrets (DISCORD_PUBLIC_KEY, DISCORD_APP_ID,
+  // DISCORD_BOT_TOKEN) are set with `wrangler secret put <NAME>`.
+  "vars": {
+    // FILL IN: your 6-char ccclub join code (from `npx ccclub init`), or leave
+    // "global" to read the public global leaderboard.
+    "CCCLUB_GROUP_CODE": "global",
+    "CCCLUB_API_URL": "https://ccclub.dev",
+    "TZ_OFFSET_MIN": "0",
+    "LEADERBOARD_DEFAULT_PERIOD": "weekly"
+  },
+  // Local-dev environment. `pnpm dev` runs `wrangler dev --env dev`, which loads
+  // secrets from `.env.dev` (see .env.dev.example). Named environments do NOT
+  // inherit kv_namespaces/vars, so they're repeated here. Deploys still use the
+  // top-level config (`wrangler deploy`, no --env); this block is dev-only.
+  "env": {
+    "dev": {
+      "kv_namespaces": [
+        { "binding": "LINKS", "id": "<your-kv-namespace-id>" }
+      ],
+      "vars": {
+        "CCCLUB_GROUP_CODE": "global",
+        "CCCLUB_API_URL": "https://ccclub.dev",
+        "TZ_OFFSET_MIN": "0",
+        "LEADERBOARD_DEFAULT_PERIOD": "weekly"
+      }
+    }
+  }
+}
