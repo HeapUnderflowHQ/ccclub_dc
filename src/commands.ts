@@ -280,4 +280,29 @@ const report: Command = {
   },
 };
 
-export const commands: Command[] = [leaderboard, link, unlink, usage, report];
+// /club — show this server's ccclub group, with the join code hidden behind a spoiler.
+const club: Command = {
+  data: new SlashCommandBuilder()
+    .setName("club")
+    .setDescription("Show this server's ccclub group and its join code (spoiler-hidden)"),
+  async execute(interaction, { ccclub, config }) {
+    await interaction.deferReply();
+    // Resolve the friendly group name; fall back to the raw code if the API is unreachable.
+    let groupName = config.groupCode;
+    try {
+      groupName = (await ccclub.getRankings(config.groupCode, "all-time")).group.name;
+    } catch {
+      /* keep the code as the name */
+    }
+    const embed = new EmbedBuilder()
+      .setTitle(`🔑 ${groupName}`)
+      .setColor(EMBED_COLOR)
+      .setDescription(
+        `Club ID: ||${config.groupCode}||\n\nJoin with \`npx ccclub join <id>\`, then \`/link <name>\` here.`,
+      )
+      .setFooter({ text: "via ccclub" });
+    await interaction.editReply({ embeds: [embed] });
+  },
+};
+
+export const commands: Command[] = [leaderboard, club, link, unlink, usage, report];
