@@ -22,6 +22,9 @@ export interface Command {
   execute: (interaction: ChatInputCommandInteraction, ctx: BotContext) => Promise<void>;
 }
 
+// Brand color (#DE7356) used for every embed.
+const EMBED_COLOR = 0xde7356;
+
 const PERIOD_LABELS: Record<RankingPeriod, string> = {
   daily: "Today",
   yesterday: "Yesterday",
@@ -56,7 +59,7 @@ function addPeriodOption(builder: SlashCommandBuilder): SlashCommandBuilder {
 function usageEmbed(entry: RankingEntry, period: RankingPeriod, memberCount: number): EmbedBuilder {
   const embed = new EmbedBuilder()
     .setTitle(entry.displayName)
-    .setColor(0x5865f2)
+    .setColor(EMBED_COLOR)
     .addFields(
       { name: `Cost (${PERIOD_LABELS[period]})`, value: formatUSD(entry.costUSD), inline: true },
       { name: "Total tokens", value: formatTokens(entry.totalTokens), inline: true },
@@ -105,7 +108,7 @@ const leaderboard: Command = {
       );
     const embed = new EmbedBuilder()
       .setTitle(`🏆 ${data.group.name} — ${PERIOD_LABELS[period]}`)
-      .setColor(0xfaa61a)
+      .setColor(EMBED_COLOR)
       .setDescription(lines.join("\n") || "No usage recorded yet.")
       .setFooter({ text: `${data.group.memberCount} members · via ccclub` });
     await interaction.editReply({ embeds: [embed] });
@@ -183,7 +186,7 @@ function totalsEmbed(title: string, entries: RankingEntry[], period: RankingPeri
   const { totalCostUSD, totalTokens, count, topSpender: top } = aggregate(entries);
   const embed = new EmbedBuilder()
     .setTitle(title)
-    .setColor(0x57f287)
+    .setColor(EMBED_COLOR)
     .addFields(
       { name: `Total cost (${PERIOD_LABELS[period]})`, value: formatUSD(totalCostUSD), inline: true },
       { name: "Total tokens", value: formatTokens(totalTokens), inline: true },
