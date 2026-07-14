@@ -23,4 +23,11 @@ This project uses **pnpm** — not npm or yarn. Use `pnpm install`, `pnpm add <p
 - **Never push, or open an issue or PR directly on GitHub, unless the user explicitly asks.** Local commits are fine; anything that leaves the machine or hits GitHub requires an explicit request.
 - **Prefer several small, categorized commits over one big one.** You do not need to cram every change into a single commit. When work spans categories, split it into separate commits — by type of change (chore/rename, feature, tests, docs/comments) or by functionality — so each commit is coherent on its own and carries the matching conventional-commit prefix. Don't bundle unrelated changes together just to reduce the commit count.
 
+## Post-MVP notes
+
+- **ccclub coupling.** `src/ccclub.ts` hand-maintains a typed client + a subset of ccclub's types against the public `GET /api/rank/:code`, because ccclub currently ships nothing importable (`@ccclub/shared` is unpublished; the `ccclub` CLI package is bin-only, `exports: null`). This works for an MVP but the types can silently drift from upstream. Post-MVP, stop maintaining a drifting copy by either:
+  - **Upstreaming** — open a PR to [ccclub](https://github.com/mazzzystar/ccclub) to publish `@ccclub/shared` (types) and/or expose a small documented read client / stable API contract, then depend on it; or
+  - **Forking** ccclub and self-hosting, consuming its `shared` package directly.
+- Until then, treat `src/ccclub.ts` as the single choke point for the ccclub contract, and prefer adding **runtime validation** (e.g. zod) there over trusting the `as RankResponse` cast.
+
 See CLAUDE.md for architecture.
