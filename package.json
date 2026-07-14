@@ -8,7 +8,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "dev": "wrangler dev",
+    "dev": "wrangler dev --env dev",
     "deploy": "wrangler deploy",
     "deploy-commands": "tsx src/deploy-commands.ts",
     "typecheck": "tsc --noEmit",
