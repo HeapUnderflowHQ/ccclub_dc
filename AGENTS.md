@@ -6,11 +6,15 @@ This project uses **pnpm** — not npm or yarn. Use `pnpm install`, `pnpm add <p
 
 ## Scripts
 
-- `pnpm dev` — run the bot with watch (tsx)
-- `pnpm start` — run the bot once
-- `pnpm deploy-commands` — register Discord slash commands
+The bot runs on **Cloudflare Workers** (HTTP Interactions endpoint), not a long-lived Node process.
+
+- `pnpm dev` — run the Worker locally (`wrangler dev`)
+- `pnpm deploy` — deploy the Worker (`wrangler deploy`)
+- `pnpm deploy-commands` — register Discord slash commands (a one-off local Node script; reads `.env`)
 - `pnpm typecheck` — type-check with `tsc --noEmit`
 - `pnpm test` — run the Vitest suite once; `pnpm test:watch` for watch mode
+
+Worker secrets (`wrangler secret put …`): `DISCORD_PUBLIC_KEY`, `DISCORD_APP_ID`, `DISCORD_BOT_TOKEN`. Locally these go in `.dev.vars` (see `.dev.vars.example`). Non-secret vars + the `LINKS` KV binding live in `wrangler.jsonc`.
 
 ## Code style
 

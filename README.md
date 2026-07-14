@@ -4,11 +4,13 @@ A small Discord bot that surfaces **Claude Code (and other coding-agent) usage**
 
 It is an **MVP thin client**: it collects nothing and runs no backend of its own. Every user runs the [ccclub](https://github.com/mazzzystar/ccclub) CLI, which ships privacy-safe usage aggregates to ccclub.dev; this bot only *reads* that data back and renders it in Discord.
 
+It runs **serverless on Cloudflare Workers** using Discord's HTTP Interactions model (no gateway, no always-on process) — the same stack ccclub itself uses (a Cloudflare Worker with Hono + KV).
+
 ```
 Each user runs ccclub's CLI (npx ccclub join <id>)  ──▶  ccclub.dev  (collection · storage · pricing)
                                                              │  GET /api/rank/:code  (public, no auth)
-this bot ──── reads rankings ─────────────────────────────────┘
-   └─ discord.js slash commands render leaderboards / usage / reports
+Discord ──POST signed interaction──▶ Worker (Hono) ──────────┘
+   └─ verify · defer · read rankings · render leaderboards / usage / reports
 ```
 
 Only aggregated tokens and cost ever leave a machine — no prompts, code, file paths, or project names. See ccclub for its privacy model.
@@ -28,44 +30,44 @@ Only aggregated tokens and cost ever leave a machine — no prompts, code, file 
 
 ## Setup
 
-**Prerequisites:** Node 20+, [pnpm](https://pnpm.io), a Discord application/bot, and a ccclub group (`npx ccclub init` gives you a 6-char code).
+**Prerequisites:** Node 20+, [pnpm](https://pnpm.io), a [Cloudflare](https://dash.cloudflare.com) account + [wrangler](https://developers.cloudflare.com/workers/wrangler/), a Discord application/bot, and a ccclub group (`npx ccclub init` gives you a 6-char code).
 
 1. **Install**
    ```bash
    pnpm install
    ```
-2. **Configure** — copy the example env and fill it in:
+2. **Create the KV namespace** for the link store and paste the returned id into `wrangler.jsonc` (`kv_namespaces[0].id`):
    ```bash
-   cp .env.example .env
+   pnpm wrangler kv namespace create LINKS
    ```
-   | Variable | Purpose |
-   |---|---|
-   | `DISCORD_TOKEN` | Bot token from the Developer Portal. |
-   | `DISCORD_CLIENT_ID` | Application (client) ID. |
-   | `DISCORD_GUILD_ID` | Your test server's ID — commands register there **instantly**. Leave blank to register globally (~1h to propagate). |
-   | `CCCLUB_GROUP_CODE` | The 6-char group code this server tracks, or `global`. |
-   | `CCCLUB_API_URL` | ccclub base URL (default `https://ccclub.dev`). |
-   | `LINKS_PATH` | Where the Discord ⇄ ccclub link map is stored (default `./data/links.json`). |
-   | `TZ_OFFSET_MIN` | Optional timezone offset (minutes) for report day/week boundaries. |
-   | `LEADERBOARD_DEFAULT_PERIOD` | Default window for `/leaderboard` when none is chosen (`daily`/`yesterday`/`weekly`/`monthly`/`all-time`; default `weekly`). |
-3. **Invite the bot** with the `bot` **and** `applications.commands` scopes, and enable the **Server Members Intent** in the Developer Portal (needed for `/report role`).
-4. **Register commands**
+3. **Set Worker secrets** (production) — from your Discord app's *General Information* (Public Key, Application ID) and *Bot* (Token) pages:
+   ```bash
+   pnpm wrangler secret put DISCORD_PUBLIC_KEY
+   pnpm wrangler secret put DISCORD_APP_ID
+   pnpm wrangler secret put DISCORD_BOT_TOKEN
+   ```
+   For local `wrangler dev`, copy `.dev.vars.example` → `.dev.vars` instead. Non-secret config (`CCCLUB_GROUP_CODE`, `CCCLUB_API_URL`, `TZ_OFFSET_MIN`, `LEADERBOARD_DEFAULT_PERIOD`) lives in `wrangler.jsonc` `vars`.
+4. **Configure the registration script** — copy `.env.example` → `.env` and fill in `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`, and optionally `DISCORD_GUILD_ID` (a test server ID registers commands **instantly**; blank = global, ~1h to propagate). This is used only by `pnpm deploy-commands`.
+5. **Invite the bot** with the `bot` **and** `applications.commands` scopes, and enable the **Server Members Intent** in the Developer Portal (needed for `/report role`).
+6. **Register commands**
    ```bash
    pnpm deploy-commands
    ```
-   Re-run this whenever a command's name/options/description changes. Guild-scoped updates are near-instant; if you don't see them, reload Discord (Cmd/Ctrl+R).
-5. **Run**
+   Re-run whenever a command's name/options/description changes.
+7. **Deploy** and point Discord at it:
    ```bash
-   pnpm dev     # watch mode
-   # or: pnpm start
+   pnpm deploy          # or: pnpm dev  (local, needs a public tunnel — see below)
    ```
+   Copy the deployed Worker URL into your Discord app's **Interactions Endpoint URL** (*General Information*). Discord sends a signed `PING` on save — the URL is accepted only if the Worker verifies it and returns `PONG`.
+
+   For local iteration, run `pnpm dev` and expose it publicly (e.g. `cloudflared tunnel --url http://localhost:8787`), then set that tunnel URL as the Interactions Endpoint URL.
 
 Each member whose usage you want tracked installs the ccclub CLI themselves (`npx ccclub join <id>` — see `/club`) — the bot only reads what ccclub has already collected.
 
 ## Scripts
 
-- `pnpm dev` — run with watch (tsx)
-- `pnpm start` — run once
+- `pnpm dev` — run the Worker locally (`wrangler dev`)
+- `pnpm deploy` — deploy the Worker (`wrangler deploy`)
 - `pnpm deploy-commands` — register slash commands
 - `pnpm typecheck` — `tsc --noEmit`
 - `pnpm test` — Vitest suite (`pnpm test:watch` for watch mode)
@@ -74,15 +76,17 @@ Each member whose usage you want tracked installs the ccclub CLI themselves (`np
 
 | File | Responsibility |
 |---|---|
-| `src/index.ts` | Client bootstrap + interaction router. |
+| `src/worker.ts` | Hono fetch handler: verify signature → PING → defer + dispatch. |
+| `src/interactions.ts` | `CommandInput` option adapter + `ReplyPayload` (transport-agnostic). |
 | `src/commands.ts` | All slash commands and their embeds. |
 | `src/ccclub.ts` | Typed read-only client for `GET /api/rank/:code` — the ccclub contract. |
-| `src/links.ts` | Discord ⇄ ccclub link store (JSON file). |
+| `src/links.ts` | Discord ⇄ ccclub link store (Workers KV). |
 | `src/aggregate.ts` | Pure `/report` summation logic (unit-tested). |
-| `src/config.ts` | Environment config. |
-| `src/deploy-commands.ts` | Slash-command registration. |
+| `src/config.ts` | `buildConfig(env)` from Worker bindings. |
+| `src/env.ts` | Worker bindings (`Env`) type. |
+| `src/deploy-commands.ts` | Slash-command registration (local script). |
 
-Tests (`test/`) cover the pure logic seams — `format`, `links`, `ccclub` (mocked `fetch`), and `aggregate`. The discord.js glue is intentionally untested; keep new logic in pure functions so it stays testable without mocking Discord.
+Tests (`test/`) cover the pure logic seams — `format`, `links` (in-memory KV mock), `ccclub` (mocked `fetch`), `aggregate`, and the `interactions` option adapter. The Hono/Discord glue (`worker.ts`) is intentionally untested; keep new logic in pure functions/adapters so it stays testable without mocking Discord.
 
 ## Notes
 
