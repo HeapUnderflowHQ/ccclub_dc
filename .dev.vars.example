@@ -1,0 +1,13 @@
+# Local secrets/vars for `wrangler dev`. Copy to `.dev.vars` (gitignored) and fill in.
+# In production these secrets are set with `wrangler secret put <NAME>`.
+
+# From your Discord application (https://discord.com/developers/applications):
+DISCORD_PUBLIC_KEY=your-app-public-key   # General Information → Public Key (verifies interactions)
+DISCORD_APP_ID=your-application-id        # General Information → Application ID
+DISCORD_BOT_TOKEN=your-bot-token          # Bot → Token (used for /report role member listing)
+
+# Non-secret config (also set in wrangler.jsonc for production).
+CCCLUB_GROUP_CODE=global
+CCCLUB_API_URL=https://ccclub.dev
+TZ_OFFSET_MIN=0
+LEADERBOARD_DEFAULT_PERIOD=weekly
