@@ -5,6 +5,7 @@ dist/
 !.env.example
 data/
 *.log
+.DS_Store
 
 # Local / tooling (not part of the bot project)
 .claude/settings.local.json

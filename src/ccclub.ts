@@ -69,7 +69,7 @@ export class CcclubClient {
 
     let res: Response;
     try {
-      res = await fetch(url, { headers: { "user-agent": "cc_status_bot" } });
+      res = await fetch(url, { headers: { "user-agent": "ccclub_dc" } });
     } catch (cause) {
       throw new CcclubError(`Could not reach ccclub at ${this.baseUrl}`, { cause });
     }

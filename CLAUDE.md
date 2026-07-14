@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-`cc_status_bot` is an **MVP thin Discord bot** that surfaces **Claude Code (and other coding-agent) usage** inside Discord. It does **not** collect usage or run a backend of its own — it is a read-only client over the public **[ccclub](https://github.com/mazzzystar/ccclub)** API. Scope is deliberately minimal; prefer the smallest change that keeps the three commands working over new infrastructure.
+`ccclub_dc` is an **MVP thin Discord bot** that surfaces **Claude Code (and other coding-agent) usage** inside Discord. It does **not** collect usage or run a backend of its own — it is a read-only client over the public **[ccclub](https://github.com/mazzzystar/ccclub)** API. Scope is deliberately minimal; prefer the smallest change that keeps the three commands working over new infrastructure.
 
 Three features:
 1. **Link Discord ⇄ ccclub identity** — `/link <name>` binds a `discord_id` to a ccclub member.
