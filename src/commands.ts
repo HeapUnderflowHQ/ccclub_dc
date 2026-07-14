@@ -9,6 +9,7 @@ import type { Config } from "./config";
 import { CcclubClient, type RankingEntry, type RankingPeriod } from "./ccclub";
 import { LinkStore } from "./links";
 import { formatTokens, formatUSD, medal, relativeTime } from "./format";
+import { aggregate } from "./aggregate";
 
 export interface BotContext {
   config: Config;
@@ -170,17 +171,16 @@ const usage: Command = {
   },
 };
 
+// Builds the aggregate embed for /report (whole-server or role totals).
 function totalsEmbed(title: string, entries: RankingEntry[], period: RankingPeriod, subtitle?: string): EmbedBuilder {
-  const totalCost = entries.reduce((s, e) => s + e.costUSD, 0);
-  const totalTokens = entries.reduce((s, e) => s + e.totalTokens, 0);
-  const top = [...entries].sort((a, b) => b.costUSD - a.costUSD)[0];
+  const { totalCostUSD, totalTokens, count, topSpender: top } = aggregate(entries);
   const embed = new EmbedBuilder()
     .setTitle(title)
     .setColor(0x57f287)
     .addFields(
-      { name: `Total cost (${PERIOD_LABELS[period]})`, value: formatUSD(totalCost), inline: true },
+      { name: `Total cost (${PERIOD_LABELS[period]})`, value: formatUSD(totalCostUSD), inline: true },
       { name: "Total tokens", value: formatTokens(totalTokens), inline: true },
-      { name: "Members counted", value: String(entries.length), inline: true },
+      { name: "Members counted", value: String(count), inline: true },
     )
     .setFooter({ text: "via ccclub" });
   if (subtitle) embed.setDescription(subtitle);

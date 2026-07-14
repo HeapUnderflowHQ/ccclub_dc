@@ -37,5 +37,8 @@ Package manager is **pnpm** (see AGENTS.md). Node 20+.
 - `pnpm deploy-commands` — register slash commands (guild-scoped if `DISCORD_GUILD_ID` set, else global)
 - `pnpm dev` — run with watch; `pnpm start` — run once
 - `pnpm typecheck` — `tsc --noEmit`
+- `pnpm test` — Vitest suite (`test/`, watch with `pnpm test:watch`)
+
+Tests cover the pure logic seams only — `format`, `links`, `ccclub` (mocked `fetch`), and `aggregate` (the `/report` math, extracted from the handler). The discord.js glue (`index.ts`, handlers) is intentionally untested; keep new *logic* in pure functions like `aggregate` so it stays testable without mocking Discord.
 
 Copy `.env.example` → `.env` before running. Slash commands must be re-registered (`pnpm deploy-commands`) whenever a command's name/options/description change.
