@@ -14,6 +14,7 @@ import { PendingLinkStore } from "./pending-links";
 import { CommandInput, type ReplyPayload } from "./interactions";
 import { formatTokens, formatUSD, medal, relativeTime } from "./format";
 import { aggregate } from "./aggregate";
+import { mergeByDisplayName } from "./merge";
 
 export interface BotContext {
   config: Config;
@@ -107,7 +108,8 @@ const leaderboard: Command = {
   async run(input, { ccclub, config }) {
     const period = periodOf(input, config.leaderboardPeriod);
     const data = await ccclub.getRankings(config.groupCode, period);
-    const lines = data.rankings
+    // Fold duplicate display names into one row before ranking/slicing.
+    const lines = mergeByDisplayName(data.rankings)
       .slice(0, 10)
       .map(
         (e) =>
